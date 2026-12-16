@@ -1,0 +1,21 @@
+{
+  "seed": 17041,
+  "edge_facts": 6000000,
+  "organisation_periods": 1200000,
+  "basis_points_by_evidence": {
+    "stale": 5279967789,
+    "current": 6368096319,
+    "unknown": 234685064,
+    "cycle": 117250828
+  },
+  "explain_query_plan": [
+    "CO-ROUTINE routes",
+    "SETUP",
+    "SCAN edge",
+    "RECURSIVE STEP",
+    "SCAN r",
+    "SEARCH e USING INDEX route_edge (org=? AND period=? AND src=?)",
+    "SCAN routes",
+    "USE TEMP B-TREE FOR GROUP BY"
+  ]
+}

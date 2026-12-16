@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ownership Prism</title><style>
+:root{--ink:#14215f;--blue:#253ed5;--cream:#fff7db}*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:1rem/1.5 system-ui}main{max-width:1050px;padding:clamp(18px,4vw,50px);margin:auto}.mast{border-bottom:7px solid var(--blue);padding-bottom:20px}h1{font-size:clamp(2.8rem,8vw,6rem);margin:.1em 0;line-height:1;letter-spacing:-.07em}.eyebrow{font-weight:800;letter-spacing:.16em;text-transform:uppercase}.conditions{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0}.conditions label{flex:1 1 145px;font-weight:650}select,input,button{font:inherit;color:inherit;border:1px solid var(--blue);background:#fffefa;padding:7px}select,input{display:block;width:100%}button{cursor:pointer;font-weight:750}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #633418;outline-offset:2px}.delta{border:2px solid var(--blue);background:#e4e8fe;padding:14px 20px}.delta h2{margin:0}.diagram{background:#2639b9;color:white;padding:18px;border-radius:0 28px 0 0;margin:20px 0}svg{display:block;width:100%;max-height:280px;margin:auto}.bar{transition:width .25s}td,th{padding:7px;text-align:left;vertical-align:top}table{border-collapse:collapse;width:100%;overflow-wrap:anywhere}tr{border-bottom:1px solid #b2b4c4}caption{text-align:left;font-weight:bold}.actions{display:flex;gap:8px;flex-wrap:wrap}@media(prefers-reduced-motion: reduce){.bar{transition:none}}
+</style><main><header class="mast"><div class="eyebrow">KYC evidence • synthetic casework</div><h1>Ownership Prism</h1><p>Trace direct and indirect ownership before deciding what to review. The dashboard uses 24 fictional structures across 20 periods, sampled from a separately audited 6 million edge-period corpus. Thresholds are illustrative, not legal guidance.</p></header>
+<form class="conditions" id="controls"><label>Organisation<select id="org"></select></label><label>Period<select id="period"></select></label><label>Maximum evidence age (days)<input id="age" type="number" min="0" max="150" value="75"></label><label>Review threshold (%)<input id="threshold" type="number" min="0" max="100" value="25"></label><label>Evidence policy<select id="policy"><option value="current">Current only</option><option value="inclusive">Include stale, provisional</option></select></label></form>
+<section class="delta" aria-live="polite"><h2>What changed?</h2><p id="delta"></p></section>
+<section class="diagram"><h2>Weighted paths</h2><svg viewBox="0 0 580 214" role="img" aria-labelledby="svgtitle"><title id="svgtitle">Synthetic weighted ownership routes</title><g fill="none" stroke="#dce1ff" stroke-width="4"><path d="M99 102 C180 102 170 45 248 45 S400 45 472 45"/><path d="M99 102 H472"/><path d="M248 45 C335 45 335 169 472 169"/></g><g fill="#fff3c2" font-size="17" font-weight="bold"><text x="15" y="105">Subject</text><text x="245" y="25">Holding entity</text><text x="475" y="50">Person A</text><text x="475" y="108">Person B</text><text x="475" y="174" id="terminal"></text></g><g fill="white" font-size="16"><text id="routeA" x="242" y="67"></text><text id="routeB" x="240" y="125"></text><text id="routeC" x="303" y="193"></text></g></svg><p id="diagramText"></p></section>
+<div class="actions"><button id="reset" type="button">Reset comparison</button><button id="csv" type="button">Download current CSV</button></div><p id="evidence"></p><table><caption>Ownership and sensitivity by identified person (%)</caption><thead><tr><th>Person</th><th>Current</th><th>With stale</th><th>Policy</th><th>Review</th></tr></thead><tbody id="rows"></tbody></table></main>
+<script src="sample.js"></script><script>
+const el=id=>document.getElementById(id), ids=['org','period','age','threshold','policy'],names=['Organisation','Period','Evidence age','Review threshold','Evidence policy'],person={2:'Person A',3:'Person B',4:'Person C'};
+for(const [k,n] of [['org',24],['period',20]])for(let i=0;i<n;i++)el(k).add(new Option(String(i+1),i));
+const fmt=n=>(n/100).toFixed(2)+'%', count=n=>Number.isFinite(n)?String(n):'Unavailable';
+const state=()=>ids.map(id=>el(id).value);
+function assess(v){
+ if(v.some(x=>x==='')||!el('age').validity.valid||!el('threshold').validity.valid)return null;
+ const [o,p,max,cut,policy]=v, es=DATA[o][p], [a,b,c,d,e]=es;
+ const known={2:[0,0],3:[0,0],4:[0,0]};let unknown=0,cycle=0;
+ for(const [node,w,age] of [[b[1],b[2],b[3]],[c[1],c[2],c[3]],[d[1],a[2]*d[2]/10000,Math.max(d[3],a[3])],[e[1],a[2]*e[2]/10000,Math.max(e[3],a[3])]]){
+ if(node===0)cycle+=w;else if(node===5)unknown+=w;else{known[node][1]+=w;if(age<=+max)known[node][0]+=w;}
+ }
+ const rows=Object.entries(known).map(([k,[current,inclusive]])=>({name:person[k],current,inclusive,value:policy==='inclusive'?inclusive:current}));const hit=rows.filter(r=>(r.value>0)&&(r.value>=+cut*100)).length;
+ return {rows,hit,unknown,cycle,es};
+}
+let last=null, lastV=null, current=null;
+function draw(reset=false){const v=state(), m=assess(v);current=m;if(!m){el('delta').textContent='Unavailable: enter a valid age and review threshold.';el('rows').replaceChildren();el('evidence').textContent='';for(const k of ['routeA','routeB','routeC','terminal','diagramText'])el(k).textContent='';el('csv').disabled=true;return;}
+ el('csv').disabled=false;
+ const changed=lastV?v.flatMap((x,i)=>x===lastV[i]?[]:[i]):[];
+ const scope=changed.some(i=>i<2);
+ el('delta').textContent=reset?'Reset to baseline. '+m.hit+' people meet the selected threshold.':!last?'Baseline: '+m.hit+' people meet the threshold; stale, cycle, and unknown evidence are tracked separately.':changed.length?(scope?'Scope change (different ownership cohort; not a policy effect): ':'Scenario change: ')+changed.map(i=>names[i]).join(', ')+'. People meeting threshold: '+last.hit+' → '+m.hit+' ('+(m.hit===last.hit?'unchanged':(m.hit-last.hit>0?'+':'')+(m.hit-last.hit))+'). Unresolved: '+fmt(last.unknown+last.cycle)+' → '+fmt(m.unknown+m.cycle)+'.':'No setting changed.';
+ const [a,b,c,d,e]=m.es;
+ el('routeA').textContent=fmt(a[2])+' × '+fmt(d[2])+' = '+fmt(a[2]*d[2]/10000);
+ el('routeB').textContent='Direct to B: '+fmt(c[2]);
+ el('routeC').textContent=fmt(a[2])+' × '+fmt(e[2])+' = '+fmt(a[2]*e[2]/10000);
+ el('terminal').textContent=e[1]===0?'Cycle':e[1]===5?'Unknown':'Person C';
+ el('diagramText').textContent='Person A also has '+fmt(b[2])+' directly. Age affects the evidence status, not the path weight.';
+ el('evidence').textContent='Cycle: '+fmt(m.cycle)+' · Unidentified: '+fmt(m.unknown)+' · '+(m.hit?m.hit+' people meet the illustrative review threshold.':'No identified person meets this threshold.');
+ el('rows').innerHTML=m.rows.map(r=>'<tr><th scope="row">'+r.name+'</th><td>'+fmt(r.current)+'</td><td>'+fmt(r.inclusive)+'</td><td>'+fmt(r.value)+'</td><td>'+(r.value>0&&r.value>=+v[3]*100?'Review':'Below threshold')+'</td></tr>').join('');
+ last=m;lastV=v;
+}
+el('controls').addEventListener('submit',e=>e.preventDefault());el('controls').addEventListener('input',()=>draw());
+el('reset').onclick=()=>{el('controls').reset();draw(true)};
+el('csv').onclick=()=>{let b=new Blob(['organisation,period,maximum_age_days,threshold_pct,policy,person,current_pct,with_stale_pct,selected_pct,review\n'+current.rows.map(r=>[+lastV[0]+1,+lastV[1]+1,...lastV.slice(2),r.name,r.current/100,r.inclusive/100,r.value/100,r.value>0&&r.value>=+lastV[3]*100].join(',')).join('\n')],{type:'text/csv'});let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='ownership-prism.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500);};
+draw();
+</script></html>
